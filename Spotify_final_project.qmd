@@ -1,0 +1,98 @@
+---
+title: "Spotify_final_project"
+author: "Ryan Carter"
+format:
+  html:
+    code-fold: true
+    theme: cerulean
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+library(tidyverse)
+library(lubridate)
+library(mosaic)
+library(car)
+
+spotify <- read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2020/2020-01-21/spotify_songs.csv")
+```
+
+
+```{r}
+songs <- spotify %>%
+  distinct(track_id, .keep_all=TRUE) %>%
+  filter(track_popularity > 0) %>%
+  mutate(release_year=as.numeric(str_sub(track_album_release_date, 1, 4))) %>%
+  select(track_name,track_artist,track_popularity,playlist_genre,release_year,danceability,energy,valence,acousticness,tempo)
+
+```
+
+
+```{r}
+genre_summary <- songs %>%
+  group_by(playlist_genre) %>%
+  summarize(
+    songs = n(),
+    avg_popularity = mean(track_popularity),
+    median_popularity = median(track_popularity)) %>%
+  arrange(desc(avg_popularity))
+
+
+genre_summary
+  
+```
+
+
+```{r}
+ggplot(songs, aes(x = fct_reorder(playlist_genre, track_popularity, .fun = median),
+y = track_popularity, fill = playlist_genre)) +
+  geom_boxplot(outlier.alpha = 0.2) +
+  labs(title = "Pop and Latin Songs Are the Most Popular on Spotify", subtitle = "Track popularity by playlist genre (0–100)",
+       x = NULL,
+       y = "Track Popularity") +
+  theme_minimal() +
+  theme(legend.position = "none", panel.grid.major.y = element_blank())
+```
+
+```{r}
+genre_features <- songs %>%
+  group_by(playlist_genre) %>%
+  summarize(across(c(danceability, energy, valence, acousticness), mean)) %>%
+  pivot_longer(cols = c(danceability, energy, valence, acousticness),
+  names_to = "feature", values_to = "average")
+
+ggplot(genre_features, aes(x = playlist_genre, y = average, fill = playlist_genre)) +
+  geom_col() +
+  facet_wrap(~ feature) +
+  labs(title = "Each Genre Has Its Own Sound", subtitle = "Average audio features by genre (0 = low, 1 = high)", y = "Average Score") +
+  theme_minimal() +
+  theme(legend.position = "none", axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+
+```{r}
+feature_popularity <- songs %>%
+  pivot_longer(cols = c(danceability, energy, valence, acousticness), names_to = "feature",
+  values_to = "value") %>%
+  mutate(level = round(value, 1)) %>%
+  group_by(feature, level) %>%
+  summarize(avg_popularity = mean(track_popularity), songs = n(), .groups = "drop") %>%
+  filter(songs >= 50)
+
+ggplot(feature_popularity, aes(x = level, y = avg_popularity)) +
+  geom_line(color = "#1DB954", linewidth = 1) +
+  geom_point(aes(size = songs), color = "#1DB954") +
+  facet_wrap(~ feature) +
+  labs(title = "Audio Features Play a Role in Popularity", subtitle = "Average popularity at each feature level",x = "Feature Level",
+y = "Average Popularity",size = "Songs") +
+  theme_minimal() +
+  theme(strip.text = element_text(face = "bold"))
+```
+
+Insights:
+
+After the wrangling and visuals, we understand that some features play a role in popularity more than others. It is interesting to see how super high energy songs lose popularity while super high danceability songs gain popularity. I am curious to know how danceability and energy differ. 
+
+Pop and Latin have the highest median score which I found interesting. I would not have guessed that latin music was as popular as it is. I wonder if it has anything to do with the acousticness and danceability features? The column chart shows that latin music has high danceability and high acousticness when compared to the other genres.
